@@ -25,6 +25,13 @@ jobs:
           if [ ! -d android ]; then
             flutter create --platforms=android --project-name fofo .
           fi
+      - name: Ensure Android internet permission
+        working-directory: app
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
+          fi
       - name: Install dependencies
         working-directory: app
         run: flutter pub get
