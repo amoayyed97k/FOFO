@@ -16,9 +16,11 @@ Deno.serve(async(req)=>{
   const jwt=await new SignJWT({scope:"https://www.googleapis.com/auth/androidpublisher"}).setProtectedHeader({alg:"RS256",typ:"JWT"}).setIssuer(account.client_email).setAudience("https://oauth2.googleapis.com/token").setIssuedAt().setExpirationTime("1h").sign(key);
   const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:jwt})});
   const tj=await tr.json();if(!tr.ok)throw new Error("Google authorization failed");
+  const expectedHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(user.id)))).map(b=>b.toString(16).padStart(2,"0")).join("");
   const api="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"+pkg+"/purchases/products/"+productId+"/tokens/"+encodeURIComponent(purchaseToken);
   const vr=await fetch(api,{headers:{Authorization:"Bearer "+tj.access_token}});const receipt=await vr.json();
   if(!vr.ok||receipt.purchaseState!==0)throw new Error("Google Play purchase is not valid or completed");
+  if(receipt.obfuscatedExternalAccountId!==expectedHash)throw new Error("Purchase does not belong to this FOFO account");
   if(receipt.consumptionState===0){const ack=await fetch(api+":consume",{method:"POST",headers:{Authorization:"Bearer "+tj.access_token}});if(!ack.ok)throw new Error("Google Play could not consume purchase");}
   const admin=createClient(url,service);
   const {data,error}=await admin.rpc("credit_verified_iap_purchase",{p_user_id:user.id,p_product_id:productId,p_purchase_token:purchaseToken,p_order_id:receipt.orderId??null,p_coins:coins});
