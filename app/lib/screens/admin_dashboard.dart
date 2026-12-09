@@ -87,10 +87,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
     final id = user['id'] as String;
     final banned = user['is_banned'] == true;
     final role = user['role'] as String? ?? 'user';
+    final status = banned ? 'محظور' : 'نشط';
     return Card(child: ListTile(
       leading: Icon(banned ? Icons.block : Icons.person),
       title: Text(user['display_name'] as String? ?? 'مستخدم'),
-      subtitle: Text('الدور: $role • \${banned ? 'محظور' : 'نشط'}'),
+      subtitle: Text('الدور: $role • $status'),
       trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
           tooltip: banned ? 'إلغاء الحظر' : 'حظر المستخدم',
