@@ -92,7 +92,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       leading: Icon(banned ? Icons.block : Icons.person),
       title: Text(user['display_name'] as String? ?? 'مستخدم'),
       subtitle: Text('الدور: $role • $status'),
-      trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+      trailing: Wrap(children: [
         IconButton(
           tooltip: banned ? 'إلغاء الحظر' : 'حظر المستخدم',
           onPressed: () => setBan(id, !banned),
