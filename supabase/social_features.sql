@@ -297,3 +297,83 @@ begin
 end $$;
 revoke all on function public.set_room_moderator(uuid,uuid,boolean) from public,anon;
 grant execute on function public.set_room_moderator(uuid,uuid,boolean) to authenticated;
+
+-- Configurable virtual gift creator share; the initial 50% is a demo setting, not a cash payout rate.
+create table if not exists public.gift_economy_settings (
+ id smallint primary key default 1 check(id=1),
+ creator_share_percent smallint not null default 50 check(creator_share_percent between 0 and 100),
+ updated_at timestamptz not null default now()
+);
+insert into public.gift_economy_settings(id,creator_share_percent) values(1,50)
+on conflict(id) do nothing;
+alter table public.gift_economy_settings enable row level security;
+drop policy if exists "gift economy setting read" on public.gift_economy_settings;
+create policy "gift economy setting read" on public.gift_economy_settings for select to authenticated using(true);
+drop policy if exists "admins update gift economy setting" on public.gift_economy_settings;
+create policy "admins update gift economy setting" on public.gift_economy_settings for update to authenticated using(public.is_admin()) with check(public.is_admin());
+
+create table if not exists public.vip_plans (
+ id uuid primary key default gen_random_uuid(),
+ tier text not null unique check(tier in ('vip1','vip2','vip3')),
+ coin_price bigint not null check(coin_price>0),
+ duration_days integer not null check(duration_days between 1 and 365),
+ is_active boolean not null default true,
+ created_at timestamptz not null default now()
+);
+alter table public.vip_plans enable row level security;
+drop policy if exists "vip plans read" on public.vip_plans;
+create policy "vip plans read" on public.vip_plans for select to authenticated using(is_active or public.is_admin());
+drop policy if exists "admins manage vip plans" on public.vip_plans;
+create policy "admins manage vip plans" on public.vip_plans for all to authenticated using(public.is_admin()) with check(public.is_admin());
+
+create or replace function public.purchase_vip_plan(p_plan_id uuid)
+returns timestamptz language plpgsql security definer set search_path=public as $$
+declare v_plan public.vip_plans%rowtype; v_expiry timestamptz; v_start timestamptz;
+begin
+ if auth.uid() is null then raise exception 'Authentication required'; end if;
+ if exists(select 1 from public.profiles where id=auth.uid() and is_banned=true) then raise exception 'Account suspended'; end if;
+ select * into v_plan from public.vip_plans where id=p_plan_id and is_active=true;
+ if not found then raise exception 'VIP plan unavailable'; end if;
+ perform public.apply_wallet_delta(auth.uid(),-v_plan.coin_price,'vip_purchase',gen_random_uuid()::text);
+ select greatest(coalesce(expires_at,now()),now()) into v_start from public.vip_memberships where user_id=auth.uid();
+ if v_start is null then v_start:=now(); end if;
+ v_expiry:=v_start+make_interval(days=>v_plan.duration_days);
+ insert into public.vip_memberships(user_id,tier,starts_at,expires_at)
+ values(auth.uid(),v_plan.tier,v_start,v_expiry)
+ on conflict(user_id) do update set tier=excluded.tier,starts_at=excluded.starts_at,expires_at=excluded.expires_at;
+ return v_expiry;
+end $$;
+revoke all on function public.purchase_vip_plan(uuid) from public,anon;
+grant execute on function public.purchase_vip_plan(uuid) to authenticated;
+
+-- Use the administrator-configured creator share instead of a hard-coded rate.
+create or replace function public.send_virtual_gift(p_receiver_id uuid,p_gift_id uuid,p_quantity integer default 1,p_room_id uuid default null)
+returns uuid language plpgsql security definer set search_path=public as $$
+declare v_price bigint; v_event uuid; v_total bigint; v_diamonds bigint; v_share integer; v_sender uuid:=auth.uid();
+begin
+ if v_sender is null then raise exception 'Authentication required'; end if;
+ if v_sender=p_receiver_id then raise exception 'Cannot gift yourself'; end if;
+ if exists(select 1 from public.profiles where id=v_sender and is_banned=true)
+   or exists(select 1 from public.profiles where id=p_receiver_id and is_banned=true) then
+   raise exception 'Account unavailable';
+ end if;
+ if p_quantity<1 or p_quantity>100 then raise exception 'Invalid quantity'; end if;
+ select coin_price into v_price from public.gifts where id=p_gift_id and is_active=true;
+ if v_price is null then raise exception 'Gift unavailable'; end if;
+ select creator_share_percent into v_share from public.gift_economy_settings where id=1;
+ v_total:=v_price*p_quantity;
+ v_diamonds:=(v_total*v_share)/100;
+ perform public.apply_wallet_delta(v_sender,-v_total,'virtual_gift_sent',gen_random_uuid()::text);
+ insert into public.gift_events(sender_id,receiver_id,gift_id,room_id,quantity,coins_spent)
+ values(v_sender,p_receiver_id,p_gift_id,p_room_id,p_quantity,v_total) returning id into v_event;
+ if v_diamonds>0 then
+  update public.wallets set diamond_balance=diamond_balance+v_diamonds,updated_at=now()
+  where user_id=p_receiver_id;
+  if not found then raise exception 'Recipient wallet not found'; end if;
+  insert into public.creator_earnings(creator_id,sender_id,gift_event_id,diamonds_earned)
+  values(p_receiver_id,v_sender,v_event,v_diamonds);
+ end if;
+ return v_event;
+end $$;
+revoke all on function public.send_virtual_gift(uuid,uuid,integer,uuid) from public,anon;
+grant execute on function public.send_virtual_gift(uuid,uuid,integer,uuid) to authenticated;
