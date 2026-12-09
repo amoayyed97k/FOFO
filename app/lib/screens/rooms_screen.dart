@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'room_detail_screen.dart';
 
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key});
@@ -95,17 +96,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
               leading: const Icon(Icons.mic),
               title: Text(room['title'] as String? ?? 'غرفة'),
               subtitle: Text(room['description'] as String? ?? ''),
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: Text(room['title'] as String? ?? 'الغرفة'),
-                  content: const Text(
-                    'الغرف متاحة للاستعراض حالياً. الصوت المباشر يحتاج إلى ربط مزود صوت وخدمة إشارات.'),
-                  actions: [TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('حسناً'))],
+              onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => RoomDetailScreen(
+                  roomId: room['id'] as String,
+                  roomTitle: room['title'] as String? ?? 'غرفة FOFO',
                 ),
-              ),
+              )),
             ))),
           ]);
         },
