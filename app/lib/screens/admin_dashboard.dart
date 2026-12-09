@@ -8,7 +8,7 @@ class AdminDashboard extends StatefulWidget {
 }
 
 class _AdminDashboardState extends State<AdminDashboard> {
-  Future<Map<String, List<Map<String, dynamic>>>> load() async {
+  Future<Map<String, dynamic>> load() async {
     final db = Supabase.instance.client;
     final topups = await db.from('topup_requests')
         .select('id,user_id,amount_coins,payment_reference,receipt_path,status,created_at')
@@ -16,6 +16,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     final withdrawals = await db.from('withdrawal_requests')
         .select('id,user_id,amount_coins,payout_details,status,created_at')
         .eq('status', 'pending').order('created_at', ascending: false);
+    final myProfile = await db.from('profiles').select('role').eq('id', db.auth.currentUser!.id).maybeSingle();
     final users = await db.from('profiles')
         .select('id,display_name,role,is_banned,created_at')
         .order('created_at', ascending: false).limit(100);
@@ -23,6 +24,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       'topups': List<Map<String, dynamic>>.from(topups),
       'withdrawals': List<Map<String, dynamic>>.from(withdrawals),
       'users': List<Map<String, dynamic>>.from(users),
+      'my_role': myProfile?['role'] as String? ?? 'user',
     };
   }
 
@@ -189,7 +191,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('إدارة FOFO')),
-    body: FutureBuilder<Map<String, List<Map<String, dynamic>>>>(
+    body: FutureBuilder<Map<String, dynamic>>(
       future: load(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -202,7 +204,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ));
         }
         final data = snapshot.data!;
-        final superAdmin = true; // Server-side RPC verifies super_admin before any role change.
+        final superAdmin = data['my_role'] == 'super_admin';
         return RefreshIndicator(
           onRefresh: () async { setState(() {}); },
           child: ListView(padding: const EdgeInsets.all(16), children: [
