@@ -6,6 +6,7 @@ import 'wallet_requests_screen.dart';
 import 'feed_screen.dart';
 import 'direct_messages_screen.dart';
 import 'gifts_vip_screen.dart';
+import 'coin_store_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -78,6 +79,13 @@ class _HomeScreenState extends State<HomeScreen> {
           subtitle: Text(loading ? 'جارٍ التحميل...' : '$balance عملة'),
         )),
         Card(child: ListTile(
+          leading: const Icon(Icons.add_shopping_cart),
+          title: const Text('شراء العملات'),
+          subtitle: const Text('شحن آمن عبر Google Play'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinStoreScreen())),
+        )),
+        Card(child: ListTile(
           leading: const Icon(Icons.swap_horiz),
           title: const Text('طلبات الشحن والسحب'),
           subtitle: const Text('إرسال طلب للمراجعة'),
@@ -131,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
         )),
         const Padding(
           padding: EdgeInsets.all(12),
-          child: Text('الصوت المباشر والدفع التلقائي قيد التطوير.'),
+          child: Text('المتجر يستخدم التحقق من مشتريات Google Play على الخادم.'),
         ),
       ]),
     ),
