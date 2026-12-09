@@ -112,6 +112,65 @@ class _AdminDashboardState extends State<AdminDashboard> {
     ));
   }
 
+
+  Future<void> addGift() async {
+    final name = TextEditingController();
+    final price = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('إضافة هدية'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم الهدية')),
+        TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر العملات')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+      ],
+    ));
+    if (ok != true) { name.dispose(); price.dispose(); return; }
+    try {
+      await Supabase.instance.client.from('gifts').insert({
+        'name': name.text.trim(), 'coin_price': int.parse(price.text.trim()), 'is_active': true,
+      });
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إضافة الهدية: $e')));
+    } finally { name.dispose(); price.dispose(); }
+  }
+
+  Future<void> addVipPlan() async {
+    final tier = ValueNotifier<String>('vip1');
+    final price = TextEditingController();
+    final days = TextEditingController(text: '30');
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('إضافة باقة VIP'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        ValueListenableBuilder<String>(valueListenable: tier, builder: (_, value, __) =>
+          DropdownButton<String>(value: value, isExpanded: true, items: const [
+            DropdownMenuItem(value: 'vip1', child: Text('VIP 1')),
+            DropdownMenuItem(value: 'vip2', child: Text('VIP 2')),
+            DropdownMenuItem(value: 'vip3', child: Text('VIP 3')),
+          ], onChanged: (v) { if (v != null) tier.value = v; })),
+        TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'السعر بالعملات')),
+        TextField(controller: days, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المدة بالأيام')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+      ],
+    ));
+    if (ok != true) { tier.dispose(); price.dispose(); days.dispose(); return; }
+    try {
+      await Supabase.instance.client.from('vip_plans').upsert({
+        'tier': tier.value, 'coin_price': int.parse(price.text.trim()),
+        'duration_days': int.parse(days.text.trim()), 'is_active': true,
+      }, onConflict: 'tier');
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حفظ باقة VIP: $e')));
+    } finally { tier.dispose(); price.dispose(); days.dispose(); }
+  }
+
   Widget receiptPreview(String? path) {
     if (path == null || path.isEmpty) {
       return const Text('لم يتم إرفاق وصل التحويل');
@@ -219,6 +278,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
             if (data['withdrawals']!.isEmpty) const Text('لا توجد طلبات سحب معلقة'),
             ...data['withdrawals']!.map(withdrawalCard),
             const SizedBox(height: 20),
+            const Text('إدارة المتجر وVIP', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (superAdmin || data['my_role'] == 'admin') Wrap(spacing: 8, children: [
+              OutlinedButton.icon(onPressed: addGift, icon: const Icon(Icons.card_giftcard), label: const Text('إضافة هدية')),
+              OutlinedButton.icon(onPressed: addVipPlan, icon: const Icon(Icons.workspace_premium), label: const Text('إضافة باقة VIP')),
+            ]),
+            const SizedBox(height: 16),
             const Text('إدارة المستخدمين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const Text('الحظر وإلغاء الحظر متاحان للمدير. تغيير الأدوار للمدير الأعلى فقط.'),
             ...data['users']!.map((u) => userCard(u, superAdmin)),
