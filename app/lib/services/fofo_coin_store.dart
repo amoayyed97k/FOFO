@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,7 +17,10 @@ class FofoCoinStore {
   if(r.error!=null) throw StateError(r.error!.message);
   return r.productDetails;
  }
- Future<void> buy(ProductDetails p) async {status.value='بانتظار إتمام الشراء من Google Play'; await _iap.buyConsumable(purchaseParam:PurchaseParam(productDetails:p));}
+ Future<void> buy(ProductDetails p) async {status.value='بانتظار إتمام الشراء من Google Play'; final user=Supabase.instance.client.auth.currentUser;
+  if(user==null) throw StateError('يجب تسجيل الدخول قبل الشراء');
+  final obfuscated=sha256.convert(utf8.encode(user.id)).toString();
+  await _iap.buyConsumable(purchaseParam:PurchaseParam(productDetails:p,applicationUserName:obfuscated));}
  Future<void> _handle(List<PurchaseDetails> list) async {
   for(final p in list){
    if(p.status==PurchaseStatus.purchased||p.status==PurchaseStatus.restored){
