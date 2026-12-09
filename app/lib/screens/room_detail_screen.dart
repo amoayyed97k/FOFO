@@ -21,7 +21,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       final session=FofoVoiceRoom(roomId:widget.roomId);
       await session.join();
       if(!mounted){await session.leave();return;}
-      setState(()=>voice=session,voiceJoined=true,voiceMuted=false);
+      setState(() { voice=session; voiceJoined=true; voiceMuted=false; });
     } catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تشغيل الصوت: $e'))); }
     finally { if(mounted)setState(()=>busy=false); }
   }
