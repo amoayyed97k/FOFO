@@ -224,3 +224,76 @@ begin
 end $$;
 revoke all on function public.leave_room(uuid) from public,anon;
 grant execute on function public.leave_room(uuid) to authenticated;
+
+-- Prevent users from editing protected moderation fields on their own profiles.
+create or replace function public.protect_profile_moderation_fields()
+returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ if (new.is_banned is distinct from old.is_banned)
+    and not exists(select 1 from public.profiles p where p.id=auth.uid() and p.role in ('admin','super_admin')) then
+   raise exception 'Only an administrator may change ban status';
+ end if;
+ return new;
+end $$;
+drop trigger if exists protect_profile_moderation_fields_trigger on public.profiles;
+create trigger protect_profile_moderation_fields_trigger before update on public.profiles
+for each row execute procedure public.protect_profile_moderation_fields();
+
+-- Virtual creator earnings are separate from spendable coins and are not cash or withdrawable funds.
+alter table public.wallets add column if not exists diamond_balance bigint not null default 0 check(diamond_balance>=0);
+create table if not exists public.creator_earnings (
+ id uuid primary key default gen_random_uuid(),
+ creator_id uuid not null references public.profiles(id) on delete cascade,
+ sender_id uuid not null references public.profiles(id),
+ gift_event_id uuid not null unique references public.gift_events(id) on delete cascade,
+ diamonds_earned bigint not null check(diamonds_earned>0),
+ created_at timestamptz not null default now()
+);
+alter table public.creator_earnings enable row level security;
+drop policy if exists "creator earnings read own or admin" on public.creator_earnings;
+create policy "creator earnings read own or admin" on public.creator_earnings
+ for select to authenticated using(creator_id=auth.uid() or public.is_admin());
+
+create or replace function public.send_virtual_gift(p_receiver_id uuid,p_gift_id uuid,p_quantity integer default 1,p_room_id uuid default null)
+returns uuid language plpgsql security definer set search_path=public as $$
+declare v_price bigint; v_event uuid; v_total bigint; v_diamonds bigint; v_sender uuid:=auth.uid();
+begin
+ if v_sender is null then raise exception 'Authentication required'; end if;
+ if v_sender=p_receiver_id then raise exception 'Cannot gift yourself'; end if;
+ if exists(select 1 from public.profiles where id=v_sender and is_banned=true)
+   or exists(select 1 from public.profiles where id=p_receiver_id and is_banned=true) then
+   raise exception 'Account unavailable';
+ end if;
+ if p_quantity<1 or p_quantity>100 then raise exception 'Invalid quantity'; end if;
+ select coin_price into v_price from public.gifts where id=p_gift_id and is_active=true;
+ if v_price is null then raise exception 'Gift unavailable'; end if;
+ v_total:=v_price*p_quantity;
+ v_diamonds:=greatest(1,(v_total*50)/100);
+ perform public.apply_wallet_delta(v_sender,-v_total,'virtual_gift_sent',gen_random_uuid()::text);
+ insert into public.gift_events(sender_id,receiver_id,gift_id,room_id,quantity,coins_spent)
+ values(v_sender,p_receiver_id,p_gift_id,p_room_id,p_quantity,v_total) returning id into v_event;
+ update public.wallets set diamond_balance=diamond_balance+v_diamonds,updated_at=now()
+ where user_id=p_receiver_id;
+ if not found then raise exception 'Recipient wallet not found'; end if;
+ insert into public.creator_earnings(creator_id,sender_id,gift_event_id,diamonds_earned)
+ values(p_receiver_id,v_sender,v_event,v_diamonds);
+ return v_event;
+end $$;
+revoke all on function public.send_virtual_gift(uuid,uuid,integer,uuid) from public,anon;
+grant execute on function public.send_virtual_gift(uuid,uuid,integer,uuid) to authenticated;
+
+-- Hosts may manage moderator roles for their own rooms; only room hosts can appoint moderators.
+create or replace function public.set_room_moderator(p_room_id uuid,p_user_id uuid,p_make_moderator boolean)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not exists(select 1 from public.room_members where room_id=p_room_id and user_id=auth.uid() and role='host') then
+   raise exception 'Room host only';
+ end if;
+ if not exists(select 1 from public.room_members where room_id=p_room_id and user_id=p_user_id) then
+   raise exception 'User is not a room member';
+ end if;
+ update public.room_members set role=case when p_make_moderator then 'moderator' else 'listener' end
+ where room_id=p_room_id and user_id=p_user_id and role<>'host';
+end $$;
+revoke all on function public.set_room_moderator(uuid,uuid,boolean) from public,anon;
+grant execute on function public.set_room_moderator(uuid,uuid,boolean) to authenticated;
