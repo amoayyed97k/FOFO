@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../widgets/fofo_gift_animation.dart';
 
 class GiftsVipScreen extends StatefulWidget{
  const GiftsVipScreen({super.key});
@@ -25,7 +26,10 @@ class _GiftsVipScreenState extends State<GiftsVipScreen>{
   setState(()=>busy=true);
   try{
    await db.rpc('send_virtual_gift',params:{'p_receiver_id':id,'p_gift_id':gift['id'],'p_quantity':1,'p_room_id':null});
-   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم إرسال الهدية الافتراضية')));
+   if(mounted) showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+    content:const Column(mainAxisSize:MainAxisSize.min,children:[FofoGiftAnimation(emoji:'🎉',size:76),SizedBox(height:12),Text('تم إرسال الهدية بنجاح',textAlign:TextAlign.center)]),
+    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('حسناً'))],
+   ));
   }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إرسال الهدية: $e')));}
   finally{if(mounted)setState(()=>busy=false);}
  }
@@ -51,7 +55,7 @@ class _GiftsVipScreenState extends State<GiftsVipScreen>{
     final rows=s.data??[];
     if(rows.isEmpty)return const Text('لم تتم إضافة هدايا بعد من لوحة الإدارة.');
     return Column(children:rows.map((g)=>Card(child:ListTile(
-     leading:const Icon(Icons.card_giftcard,size:30),
+     leading:const FofoGiftAnimation(emoji:'🎁',size:34),
      title:Text(g['name'] as String),
      subtitle:Text('${g['coin_price']} عملة'),
      trailing:FilledButton(onPressed:busy?null:()=>send(g),child:const Text('إرسال'))
