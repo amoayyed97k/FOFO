@@ -39,7 +39,7 @@ jobs:
           ):
               line = f'    <uses-permission android:name="{permission}" />'
               if line not in content:
-                  content = content.replace("    <application", line + "\\n    <application", 1)
+                  content = content.replace("    <application", line + "\n    <application", 1)
           manifest.write_text(content)
           PY
       - name: Install dependencies
