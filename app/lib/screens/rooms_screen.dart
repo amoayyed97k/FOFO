@@ -53,6 +53,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
         'user_id': db.auth.currentUser!.id,
         'role': 'host',
       });
+      await db.rpc('take_room_seat', params: {
+        'p_room_id': created['id'], 'p_seat_no': 1,
+      });
       title.clear();
       description.clear();
       await refreshRooms();
