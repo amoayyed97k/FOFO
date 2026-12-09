@@ -28,7 +28,7 @@ class FofoVoiceRoom {
       'video': false,
     });
     _channel = _db.channel('fofo-voice-$roomId',
-      opts: const RealtimeChannelConfig(self: false));
+      opts: const RealtimeChannelConfig(self: false, private: true));
     _channel!
       .onBroadcast(event: 'voice_signal', callback: (payload) {
         unawaited(_handleSignal(payload));
