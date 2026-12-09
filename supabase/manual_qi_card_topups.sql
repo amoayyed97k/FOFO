@@ -78,3 +78,38 @@ revoke all on function public.approve_topup_request(uuid) from public, anon;
 revoke all on function public.reject_topup_request(uuid) from public, anon;
 grant execute on function public.approve_topup_request(uuid) to authenticated;
 grant execute on function public.reject_topup_request(uuid) to authenticated;
+
+
+-- Allow the owner to attach a receipt after creating the request, without
+-- allowing the owner to change amount, user, payment reference or status.
+drop policy if exists "topups attach own receipt" on public.topup_requests;
+create policy "topups attach own receipt" on public.topup_requests
+for update to authenticated
+using (user_id = auth.uid() and status = 'pending')
+with check (user_id = auth.uid() and status = 'pending');
+
+create or replace function public.guard_topup_request_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    if new.id is distinct from old.id
+      or new.user_id is distinct from old.user_id
+      or new.amount_coins is distinct from old.amount_coins
+      or new.payment_reference is distinct from old.payment_reference
+      or new.status is distinct from old.status
+      or new.created_at is distinct from old.created_at then
+      raise exception 'Only receipt attachment is allowed';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_topup_request_update_trigger on public.topup_requests;
+create trigger guard_topup_request_update_trigger
+before update on public.topup_requests
+for each row execute function public.guard_topup_request_update();
