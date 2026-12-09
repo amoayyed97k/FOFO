@@ -377,3 +377,56 @@ begin
 end $$;
 revoke all on function public.send_virtual_gift(uuid,uuid,integer,uuid) from public,anon;
 grant execute on function public.send_virtual_gift(uuid,uuid,integer,uuid) to authenticated;
+
+
+-- WebRTC signaling is private to current room members. Voice media itself is peer-to-peer.
+drop policy if exists "fofo voice signaling members" on realtime.messages;
+create policy "fofo voice signaling members" on realtime.messages
+for all to authenticated
+using (
+  extension = 'broadcast'
+  and exists (
+    select 1 from public.room_members rm
+    where rm.room_id = substring(realtime.topic() from 12)::uuid
+      and rm.user_id = auth.uid()
+  )
+)
+with check (
+  extension = 'broadcast'
+  and exists (
+    select 1 from public.room_members rm
+    where rm.room_id = substring(realtime.topic() from 12)::uuid
+      and rm.user_id = auth.uid()
+  )
+);
+
+-- Server-verified Google Play coin purchases. Client apps cannot credit wallets directly.
+create table if not exists public.store_purchase_receipts (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid not null references public.profiles(id) on delete cascade,
+ platform text not null check(platform in ('google_play')),
+ product_id text not null,
+ purchase_token text not null unique,
+ order_id text,
+ coins_credited bigint not null check(coins_credited>0),
+ verified_at timestamptz not null default now()
+);
+alter table public.store_purchase_receipts enable row level security;
+drop policy if exists "purchase receipts read own or admin" on public.store_purchase_receipts;
+create policy "purchase receipts read own or admin" on public.store_purchase_receipts
+for select to authenticated using(user_id=auth.uid() or public.is_admin());
+revoke insert,update,delete on public.store_purchase_receipts from anon,authenticated;
+
+create or replace function public.credit_verified_iap_purchase(
+ p_user_id uuid,p_product_id text,p_purchase_token text,p_order_id text,p_coins bigint
+) returns boolean language plpgsql security definer set search_path=public as $$
+begin
+ if p_coins<=0 or p_coins>100000000 then raise exception 'Invalid coin amount'; end if;
+ if exists(select 1 from public.store_purchase_receipts where purchase_token=p_purchase_token) then return false; end if;
+ perform public.apply_wallet_delta(p_user_id,p_coins,'google_play_purchase',p_purchase_token);
+ insert into public.store_purchase_receipts(user_id,platform,product_id,purchase_token,order_id,coins_credited)
+ values(p_user_id,'google_play',p_product_id,p_purchase_token,p_order_id,p_coins);
+ return true;
+end $$;
+revoke all on function public.credit_verified_iap_purchase(uuid,text,text,text,bigint) from public,anon,authenticated;
+grant execute on function public.credit_verified_iap_purchase(uuid,text,text,text,bigint) to service_role;
