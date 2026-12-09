@@ -25,13 +25,15 @@ jobs:
           if [ ! -d android ]; then
             flutter create --platforms=android --project-name fofo .
           fi
-      - name: Ensure Android internet permission
+      - name: Ensure Android network and microphone permissions
         working-directory: app
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-            sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
-          fi
+          for PERMISSION in android.permission.INTERNET android.permission.RECORD_AUDIO android.permission.MODIFY_AUDIO_SETTINGS; do
+            if ! grep -q "$PERMISSION" "$MANIFEST"; then
+              sed -i "/<application/i\\    <uses-permission android:name=\\"$PERMISSION\\" />" "$MANIFEST"
+            fi
+          done
       - name: Install dependencies
         working-directory: app
         run: flutter pub get
