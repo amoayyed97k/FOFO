@@ -43,10 +43,15 @@ class _RoomsScreenState extends State<RoomsScreen> {
     setState(() => busy = true);
     try {
       final db = Supabase.instance.client;
-      await db.from('rooms').insert({
+      final created = await db.from('rooms').insert({
         'owner_id': db.auth.currentUser!.id,
         'title': title.text.trim(),
         'description': description.text.trim(),
+      }).select('id').single();
+      await db.from('room_members').insert({
+        'room_id': created['id'],
+        'user_id': db.auth.currentUser!.id,
+        'role': 'host',
       });
       title.clear();
       description.clear();
