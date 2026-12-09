@@ -172,11 +172,6 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 12),
                     Text(notice!,
                         style: const TextStyle(color: Colors.green)),
-                    if (!create)
-                      TextButton(
-                        onPressed: busy ? null : resendConfirmation,
-                        child: const Text('إعادة إرسال رابط التأكيد'),
-                      ),
                   ],
                   const SizedBox(height: 12),
                   FilledButton(
@@ -187,6 +182,11 @@ class _AuthScreenState extends State<AuthScreen> {
                             ? 'إنشاء الحساب'
                             : 'دخول'),
                   ),
+                  if (!create)
+                    TextButton(
+                      onPressed: busy ? null : resendConfirmation,
+                      child: const Text('إعادة إرسال رابط التأكيد'),
+                    ),
                   TextButton(
                     onPressed: busy
                         ? null
