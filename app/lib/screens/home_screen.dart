@@ -4,6 +4,8 @@ import 'rooms_screen.dart';
 import 'admin_dashboard.dart';
 import 'wallet_requests_screen.dart';
 import 'feed_screen.dart';
+import 'direct_messages_screen.dart';
+import 'gifts_vip_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -90,6 +92,22 @@ class _HomeScreenState extends State<HomeScreen> {
           trailing: const Icon(Icons.chevron_left),
           onTap: () => Navigator.push(context,
             MaterialPageRoute(builder: (_) => const FeedScreen())),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.chat_bubble_outline),
+          title: const Text('الرسائل الخاصة'),
+          subtitle: const Text('ابدأ محادثة مع أعضاء FOFO'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const DirectMessagesScreen())),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.card_giftcard),
+          title: const Text('الهدايا وعضوية VIP'),
+          subtitle: const Text('الهدايا الافتراضية والعضويات'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const GiftsVipScreen())),
         )),
         if (role == 'admin' || role == 'super_admin') ...[
           const SizedBox(height: 12),
