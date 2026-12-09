@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class WalletRequestsScreen extends StatefulWidget {
@@ -11,20 +12,36 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
   final amount = TextEditingController();
   final reference = TextEditingController();
   final payout = TextEditingController();
+  XFile? receipt;
   bool isWithdrawal = false;
   bool busy = false;
+
+  Future<void> chooseReceipt() async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+      maxWidth: 1600,
+    );
+    if (file != null && mounted) setState(() => receipt = file);
+  }
 
   Future<void> submit() async {
     final coins = int.tryParse(amount.text.trim());
     if (coins == null || coins <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أدخل مبلغاً صحيحاً أكبر من صفر')),
+        const SnackBar(content: Text('أدخل عدد عملات صحيحاً أكبر من صفر')),
       );
       return;
     }
     if (!isWithdrawal && reference.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أدخل رقم عملية التحويل بعد الدفع عبر كي كارد')),
+        const SnackBar(content: Text('أدخل رقم عملية تحويل كي كارد')),
+      );
+      return;
+    }
+    if (!isWithdrawal && receipt == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أرفق صورة وصل التحويل')),
       );
       return;
     }
@@ -34,6 +51,7 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
       );
       return;
     }
+
     setState(() => busy = true);
     try {
       final db = Supabase.instance.client;
@@ -46,19 +64,34 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
           'status': 'pending',
         });
       } else {
-        await db.from('topup_requests').insert({
+        final request = await db.from('topup_requests').insert({
           'user_id': uid,
           'amount_coins': coins,
           'payment_reference': reference.text.trim(),
           'status': 'pending',
-        });
+        }).select('id').single();
+        final requestId = request['id'] as String;
+        final path = '$uid/$requestId.jpg';
+        await db.storage.from('payment-receipts').uploadBinary(
+          path,
+          await receipt!.readAsBytes(),
+          fileOptions: const FileOptions(
+            contentType: 'image/jpeg',
+            upsert: false,
+          ),
+        );
+        await db.from('topup_requests').update({
+          'receipt_path': path,
+        }).eq('id', requestId).eq('user_id', uid);
       }
+
       if (!mounted) return;
       amount.clear();
       reference.clear();
       payout.clear();
+      setState(() => receipt = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم إرسال الطلب للمراجعة الإدارية')),
+        const SnackBar(content: Text('تم إرسال الطلب والوصل للمراجعة الإدارية')),
       );
     } catch (e) {
       if (mounted) {
@@ -93,7 +126,10 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
           selected: {isWithdrawal},
           onSelectionChanged: busy
               ? null
-              : (selection) => setState(() => isWithdrawal = selection.first),
+              : (selection) => setState(() {
+                    isWithdrawal = selection.first;
+                    receipt = null;
+                  }),
         ),
         const SizedBox(height: 18),
         TextField(
@@ -106,37 +142,42 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
         ),
         const SizedBox(height: 12),
         if (!isWithdrawal) ...[
-          Card(
+          const Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('الشحن عبر كي كارد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                children: [
+                  Text('الشحن عبر كي كارد',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   SizedBox(height: 8),
-                  Text('حوّل المبلغ إلى حساب كي كارد الذي تعلنه إدارة FOFO، ثم أدخل رقم العملية/مرجع التحويل أدناه. لا ترسل بيانات بطاقتك أو الرقم السري لأي شخص.'),
+                  Text('حوّل المبلغ إلى حساب كي كارد الذي تعلنه الإدارة. أدخل رقم العملية وأرفق صورة الوصل. لا تشارك الرقم السري أو بيانات البطاقة.'),
                   SizedBox(height: 8),
-                  Text('ملاحظة: رقم الاستلام ومقدار العملات لكل مبلغ يجب أن تعلنه الإدارة قبل التحويل.'),
+                  Text('لا تحوّل أي مبلغ قبل إعلان الإدارة رقم الاستلام وسعر العملات.'),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
-        ],
-        if (isWithdrawal)
+          TextField(
+            controller: reference,
+            decoration: const InputDecoration(
+              labelText: 'رقم عملية تحويل كي كارد',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: busy ? null : chooseReceipt,
+            icon: const Icon(Icons.image_outlined),
+            label: Text(receipt == null ? 'إرفاق صورة وصل التحويل' : 'تم اختيار صورة الوصل'),
+          ),
+        ] else
           TextField(
             controller: payout,
             maxLines: 3,
             decoration: const InputDecoration(
               labelText: 'معلومات استلام السحب',
-              border: OutlineInputBorder(),
-            ),
-          )
-        else
-          TextField(
-            controller: reference,
-            decoration: const InputDecoration(
-              labelText: 'رقم عملية تحويل كي كارد',
               border: OutlineInputBorder(),
             ),
           ),
@@ -147,7 +188,7 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'إرسال الطلب لا يعني إضافة رصيد أو تحويل أموال تلقائياً. تتم مراجعة الطلب يدوياً، ولا تُنفّذ أي عملية مالية من هذا التطبيق حالياً.',
+          'طلبات الشحن تُراجع يدوياً. لا تُضاف العملات إلا بعد تحقق الإدارة من وصول التحويل. طلب السحب لا يعني تحويل أموال تلقائياً.',
         ),
       ],
     ),
