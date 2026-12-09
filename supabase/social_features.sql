@@ -200,3 +200,27 @@ end $$;
 drop trigger if exists reject_banned_dm_trigger on public.direct_messages;
 create trigger reject_banned_dm_trigger before insert on public.direct_messages
 for each row execute procedure public.reject_banned_user_messages();
+
+create or replace function public.set_room_seat_mute(p_room_id uuid,p_user_id uuid,p_muted boolean)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not exists(select 1 from public.room_members
+   where room_id=p_room_id and user_id=auth.uid() and role in ('host','moderator')) then
+   raise exception 'Room host or moderator only';
+ end if;
+ update public.room_seats set is_muted=p_muted,updated_at=now()
+ where room_id=p_room_id and user_id=p_user_id;
+ if not found then raise exception 'User is not on a seat'; end if;
+end $$;
+revoke all on function public.set_room_seat_mute(uuid,uuid,boolean) from public,anon;
+grant execute on function public.set_room_seat_mute(uuid,uuid,boolean) to authenticated;
+
+create or replace function public.leave_room(p_room_id uuid)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ update public.room_seats set user_id=null,is_muted=false,updated_at=now()
+ where room_id=p_room_id and user_id=auth.uid();
+ delete from public.room_members where room_id=p_room_id and user_id=auth.uid() and role<>'host';
+end $$;
+revoke all on function public.leave_room(uuid) from public,anon;
+grant execute on function public.leave_room(uuid) to authenticated;
