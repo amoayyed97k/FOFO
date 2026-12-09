@@ -1,0 +1,10 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class AuthScreen extends StatefulWidget { const AuthScreen({super.key}); @override State<AuthScreen> createState()=>_AuthScreenState(); }
+class _AuthScreenState extends State<AuthScreen> {
+ final email=TextEditingController(), password=TextEditingController(); bool create=false,busy=false; String? error;
+ Future<void> submit() async { setState(()=>{busy=true,error=null}); try { final a=Supabase.instance.client.auth; if(create){await a.signUp(email:email.text.trim(),password:password.text);}else{await a.signInWithPassword(email:email.text.trim(),password:password.text);} } on AuthException catch(e){setState(()=>error=e.message);} catch(_){setState(()=>error='تعذر الاتصال بالخادم');} finally{if(mounted)setState(()=>busy=false);} }
+ @override void dispose(){email.dispose();password.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const Icon(Icons.diamond,size:68,color:Color(0xFFB58AF2)),const Text('FOFO',textAlign:TextAlign.center,style:TextStyle(fontSize:36,fontWeight:FontWeight.bold)),Text(create?'إنشاء حساب':'تسجيل الدخول',textAlign:TextAlign.center,style:const TextStyle(fontSize:22)),const SizedBox(height:20),TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'البريد الإلكتروني',border:OutlineInputBorder())),const SizedBox(height:12),TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'كلمة المرور',border:OutlineInputBorder())),if(error!=null) Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:const TextStyle(color:Colors.red))),FilledButton(onPressed:busy?null:submit,child:Text(busy?'يرجى الانتظار':create?'إنشاء الحساب':'دخول')),TextButton(onPressed:()=>setState(()=>create=!create),child:Text(create?'لديك حساب؟ تسجيل الدخول':'إنشاء حساب جديد'))])))));
+}
