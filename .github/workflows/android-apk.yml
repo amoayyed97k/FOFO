@@ -60,8 +60,8 @@ jobs:
               raise SystemExit("flutter_webrtc Android Gradle file not found")
           for path in files:
               text = path.read_text()
-              text, count1 = re.subn(r"compileSdkVersion\\s+\\d+", "compileSdkVersion 35", text)
-              text, count2 = re.subn(r"compileSdk\\s*=\\s*\\d+", "compileSdk = 35", text)
+              text, count1 = re.subn(r"compileSdkVersion\s+\d+", "compileSdkVersion 35", text)
+              text, count2 = re.subn(r"compileSdk\s*=\s*\d+", "compileSdk = 35", text)
               if count1 + count2 == 0:
                   raise SystemExit(f"Could not update compileSdk in {path}")
               path.write_text(text)
