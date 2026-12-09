@@ -1,0 +1,173 @@
+-- FOFO social platform expansion. No real-money settlement is enabled by this migration.
+create table if not exists public.room_seats (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  seat_no smallint not null check(seat_no between 1 and 12),
+  user_id uuid references public.profiles(id) on delete set null,
+  is_muted boolean not null default false,
+  updated_at timestamptz not null default now(),
+  unique(room_id,seat_no),
+  unique(room_id,user_id)
+);
+create table if not exists public.room_members (
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  role text not null default 'listener' check(role in ('host','moderator','listener')),
+  joined_at timestamptz not null default now(),
+  primary key(room_id,user_id)
+);
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  last_message_at timestamptz not null default now()
+);
+create table if not exists public.conversation_members (
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key(conversation_id,user_id)
+);
+create table if not exists public.direct_messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check(char_length(trim(body)) between 1 and 4000),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.gift_events (
+  id uuid primary key default gen_random_uuid(),
+  sender_id uuid not null references public.profiles(id),
+  receiver_id uuid not null references public.profiles(id),
+  gift_id uuid not null references public.gifts(id),
+  room_id uuid references public.rooms(id) on delete set null,
+  quantity integer not null default 1 check(quantity between 1 and 100),
+  coins_spent bigint not null check(coins_spent>0),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.vip_memberships (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  tier text not null check(tier in ('vip1','vip2','vip3')),
+  starts_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+alter table public.profiles add column if not exists is_banned boolean not null default false;
+alter table public.profiles add column if not exists bio text;
+alter table public.profiles add column if not exists last_seen_at timestamptz;
+create index if not exists room_members_room_idx on public.room_members(room_id);
+create index if not exists direct_messages_conversation_idx on public.direct_messages(conversation_id,created_at desc);
+create index if not exists gift_events_receiver_idx on public.gift_events(receiver_id,created_at desc);
+create index if not exists profiles_display_name_idx on public.profiles using gin(to_tsvector('simple',display_name));
+alter table public.room_seats enable row level security;
+alter table public.room_members enable row level security;
+alter table public.conversations enable row level security;
+alter table public.conversation_members enable row level security;
+alter table public.direct_messages enable row level security;
+alter table public.gift_events enable row level security;
+alter table public.vip_memberships enable row level security;
+drop policy if exists "room seats read" on public.room_seats;
+create policy "room seats read" on public.room_seats for select to authenticated using(true);
+drop policy if exists "room members read" on public.room_members;
+create policy "room members read" on public.room_members for select to authenticated using(true);
+drop policy if exists "conversation members read own" on public.conversation_members;
+create policy "conversation members read own" on public.conversation_members for select to authenticated using(user_id=auth.uid());
+drop policy if exists "conversation create self" on public.conversations;
+create policy "conversation create self" on public.conversations for insert to authenticated with check(true);
+drop policy if exists "conversation members insert self" on public.conversation_members;
+create policy "conversation members insert self" on public.conversation_members for insert to authenticated with check(user_id=auth.uid());
+drop policy if exists "messages read participants" on public.direct_messages;
+create policy "messages read participants" on public.direct_messages for select to authenticated using(exists(select 1 from public.conversation_members m where m.conversation_id=direct_messages.conversation_id and m.user_id=auth.uid()));
+drop policy if exists "messages send participants" on public.direct_messages;
+create policy "messages send participants" on public.direct_messages for insert to authenticated with check(sender_id=auth.uid() and exists(select 1 from public.conversation_members m where m.conversation_id=direct_messages.conversation_id and m.user_id=auth.uid()));
+drop policy if exists "gift events read involved" on public.gift_events;
+create policy "gift events read involved" on public.gift_events for select to authenticated using(sender_id=auth.uid() or receiver_id=auth.uid() or public.is_admin());
+drop policy if exists "vip read own or admin" on public.vip_memberships;
+create policy "vip read own or admin" on public.vip_memberships for select to authenticated using(user_id=auth.uid() or public.is_admin());
+
+-- All seat allocation is serialized at the database level; this is seat state only, not live audio.
+create or replace function public.take_room_seat(p_room_id uuid,p_seat_no smallint)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ if auth.uid() is null then raise exception 'Authentication required'; end if;
+ if p_seat_no<1 or p_seat_no>12 then raise exception 'Invalid seat'; end if;
+ insert into public.room_members(room_id,user_id,role) values(p_room_id,auth.uid(),'listener')
+ on conflict(room_id,user_id) do nothing;
+ insert into public.room_seats(room_id,seat_no,user_id) values(p_room_id,p_seat_no,auth.uid())
+ on conflict(room_id,seat_no) do update set user_id=excluded.user_id,updated_at=now()
+ where public.room_seats.user_id is null or public.room_seats.user_id=auth.uid();
+ if not found then raise exception 'Seat is already occupied'; end if;
+end $$;
+revoke all on function public.take_room_seat(uuid,smallint) from public,anon;
+grant execute on function public.take_room_seat(uuid,smallint) to authenticated;
+
+create or replace function public.leave_room_seat(p_room_id uuid)
+returns void language sql security definer set search_path=public as $$
+ update public.room_seats set user_id=null,is_muted=false,updated_at=now()
+ where room_id=p_room_id and user_id=auth.uid();
+$$;
+revoke all on function public.leave_room_seat(uuid) from public,anon;
+grant execute on function public.leave_room_seat(uuid) to authenticated;
+
+create or replace function public.send_virtual_gift(p_receiver_id uuid,p_gift_id uuid,p_quantity integer default 1,p_room_id uuid default null)
+returns uuid language plpgsql security definer set search_path=public as $$
+declare v_price bigint; v_event uuid; v_total bigint; v_sender uuid:=auth.uid();
+begin
+ if v_sender is null then raise exception 'Authentication required'; end if;
+ if p_receiver_id=v_sender then raise exception 'Cannot gift yourself'; end if;
+ if p_quantity<1 or p_quantity>100 then raise exception 'Invalid quantity'; end if;
+ select coin_price into v_price from public.gifts where id=p_gift_id and is_active=true;
+ if v_price is null then raise exception 'Gift unavailable'; end if;
+ v_total:=v_price*p_quantity;
+ perform public.apply_wallet_delta(v_sender,-v_total,'virtual_gift_sent',gen_random_uuid()::text);
+ insert into public.gift_events(sender_id,receiver_id,gift_id,room_id,quantity,coins_spent)
+ values(v_sender,p_receiver_id,p_gift_id,p_room_id,p_quantity,v_total) returning id into v_event;
+ return v_event;
+end $$;
+revoke all on function public.send_virtual_gift(uuid,uuid,integer,uuid) from public,anon;
+grant execute on function public.send_virtual_gift(uuid,uuid,integer,uuid) to authenticated;
+
+-- Only an existing super admin can promote/demote accounts or ban/unban users.
+create or replace function public.admin_set_user_role(p_user_id uuid,p_role public.app_role)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not exists(select 1 from public.profiles where id=auth.uid() and role='super_admin') then
+   raise exception 'Super admin only';
+ end if;
+ update public.profiles set role=p_role where id=p_user_id;
+ if not found then raise exception 'User not found'; end if;
+end $$;
+revoke all on function public.admin_set_user_role(uuid,public.app_role) from public,anon;
+grant execute on function public.admin_set_user_role(uuid,public.app_role) to authenticated;
+
+create or replace function public.admin_set_user_ban(p_user_id uuid,p_banned boolean)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not exists(select 1 from public.profiles where id=auth.uid() and role='super_admin') then
+   raise exception 'Super admin only';
+ end if;
+ update public.profiles set is_banned=p_banned where id=p_user_id;
+ if not found then raise exception 'User not found'; end if;
+end $$;
+revoke all on function public.admin_set_user_ban(uuid,boolean) from public,anon;
+grant execute on function public.admin_set_user_ban(uuid,boolean) to authenticated;
+
+-- DM conversation creation must be done through a trusted RPC, not arbitrary membership writes.
+drop policy if exists "conversation create self" on public.conversations;
+drop policy if exists "conversation members insert self" on public.conversation_members;
+create or replace function public.start_direct_conversation(p_other_user uuid)
+returns uuid language plpgsql security definer set search_path=public as $$
+declare v_id uuid;
+begin
+ if auth.uid() is null or p_other_user=auth.uid() then raise exception 'Invalid participant'; end if;
+ if not exists(select 1 from public.profiles where id=p_other_user and is_banned=false) then raise exception 'User unavailable'; end if;
+ select c.id into v_id from public.conversations c
+ where (select count(*) from public.conversation_members m where m.conversation_id=c.id and m.user_id in (auth.uid(),p_other_user))=2
+ and (select count(*) from public.conversation_members m where m.conversation_id=c.id)=2
+ limit 1;
+ if v_id is not null then return v_id; end if;
+ insert into public.conversations default values returning id into v_id;
+ insert into public.conversation_members(conversation_id,user_id) values(v_id,auth.uid()),(v_id,p_other_user);
+ return v_id;
+end $$;
+revoke all on function public.start_direct_conversation(uuid) from public,anon;
+grant execute on function public.start_direct_conversation(uuid) to authenticated;
