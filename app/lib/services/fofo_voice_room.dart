@@ -35,7 +35,7 @@ class FofoVoiceRoom {
       })
       .onBroadcast(event: 'voice_join', callback: (payload) {
         final peerId = payload['user_id'] as String?;
-        if (peerId != null && peerId != user.id && user.id.compareTo(peerId) < 0) {
+        if (peerId != null && peerId != user.id) {
           unawaited(_makeOffer(peerId));
         }
       })
