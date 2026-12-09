@@ -16,9 +16,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
     final withdrawals = await db.from('withdrawal_requests')
         .select('id,user_id,amount_coins,payout_details,status,created_at')
         .eq('status', 'pending').order('created_at', ascending: false);
+    final users = await db.from('profiles')
+        .select('id,display_name,role,is_banned,created_at')
+        .order('created_at', ascending: false).limit(100);
     return {
       'topups': List<Map<String, dynamic>>.from(topups),
       'withdrawals': List<Map<String, dynamic>>.from(withdrawals),
+      'users': List<Map<String, dynamic>>.from(users),
     };
   }
 
@@ -52,6 +56,57 @@ class _AdminDashboardState extends State<AdminDashboard> {
         );
       }
     }
+  }
+
+
+  Future<void> setBan(String userId, bool banned) async {
+    try {
+      await Supabase.instance.client.rpc('admin_set_user_ban',
+        params: {'p_user_id': userId, 'p_banned': banned});
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تحديث حالة المستخدم: $e')));
+    }
+  }
+
+  Future<void> setRole(String userId, String role) async {
+    try {
+      await Supabase.instance.client.rpc('admin_set_user_role',
+        params: {'p_user_id': userId, 'p_role': role});
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تغيير الصلاحية: $e')));
+    }
+  }
+
+  Widget userCard(Map<String, dynamic> user, bool superAdmin) {
+    final id = user['id'] as String;
+    final banned = user['is_banned'] == true;
+    final role = user['role'] as String? ?? 'user';
+    return Card(child: ListTile(
+      leading: Icon(banned ? Icons.block : Icons.person),
+      title: Text(user['display_name'] as String? ?? 'مستخدم'),
+      subtitle: Text('الدور: $role • \${banned ? 'محظور' : 'نشط'}'),
+      trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(
+          tooltip: banned ? 'إلغاء الحظر' : 'حظر المستخدم',
+          onPressed: () => setBan(id, !banned),
+          icon: Icon(banned ? Icons.lock_open : Icons.block),
+        ),
+        if (superAdmin) PopupMenuButton<String>(
+          tooltip: 'تغيير الصلاحية',
+          onSelected: (value) => setRole(id, value),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'user', child: Text('مستخدم')),
+            PopupMenuItem(value: 'moderator', child: Text('مشرف')),
+            PopupMenuItem(value: 'admin', child: Text('مدير')),
+            PopupMenuItem(value: 'super_admin', child: Text('مدير أعلى')),
+          ],
+        ),
+      ]),
+    ));
   }
 
   Widget receiptPreview(String? path) {
@@ -147,6 +202,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ));
         }
         final data = snapshot.data!;
+        final superAdmin = true; // Server-side RPC verifies super_admin before any role change.
         return RefreshIndicator(
           onRefresh: () async { setState(() {}); },
           child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -159,6 +215,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             if (data['withdrawals']!.isEmpty) const Text('لا توجد طلبات سحب معلقة'),
             ...data['withdrawals']!.map(withdrawalCard),
+            const SizedBox(height: 20),
+            const Text('إدارة المستخدمين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('الحظر وإلغاء الحظر متاحان للمدير. تغيير الأدوار للمدير الأعلى فقط.'),
+            ...data['users']!.map((u) => userCard(u, superAdmin)),
             const SizedBox(height: 12),
             const Text('الشحن لا يضيف العملات إلا بعد التحقق من الوصل. تأكيد السحب يخصم العملات بعد تنفيذ التحويل خارج التطبيق.'),
           ]),
