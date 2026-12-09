@@ -29,7 +29,7 @@ class FofoCoinStore {
      if(r.status<200||r.status>=300) throw StateError('تعذر التحقق من الإيصال');
      status.value='تم التحقق من الشراء وإضافة العملات';
     }catch(e){status.value='لم يتم اعتماد الشراء بعد: $e';}
-   }else if(p.status==PurchaseStatus.error){status.value='فشل الشراء: \${p.error?.message ?? 'خطأ غير معروف'}';}
+   }else if(p.status==PurchaseStatus.error){status.value='فشل الشراء من المتجر';}
    else if(p.status==PurchaseStatus.canceled){status.value='تم إلغاء الشراء';}
    if(p.pendingCompletePurchase) await _iap.completePurchase(p);
   }
