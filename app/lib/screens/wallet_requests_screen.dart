@@ -22,6 +22,12 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
       );
       return;
     }
+    if (!isWithdrawal && reference.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل رقم عملية التحويل بعد الدفع عبر كي كارد')),
+      );
+      return;
+    }
     if (isWithdrawal && payout.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('أدخل معلومات استلام السحب')),
@@ -43,9 +49,7 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
         await db.from('topup_requests').insert({
           'user_id': uid,
           'amount_coins': coins,
-          'payment_reference': reference.text.trim().isEmpty
-              ? null
-              : reference.text.trim(),
+          'payment_reference': reference.text.trim(),
           'status': 'pending',
         });
       }
@@ -101,6 +105,24 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        if (!isWithdrawal) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Text('الشحن عبر كي كارد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  SizedBox(height: 8),
+                  Text('حوّل المبلغ إلى حساب كي كارد الذي تعلنه إدارة FOFO، ثم أدخل رقم العملية/مرجع التحويل أدناه. لا ترسل بيانات بطاقتك أو الرقم السري لأي شخص.'),
+                  SizedBox(height: 8),
+                  Text('ملاحظة: رقم الاستلام ومقدار العملات لكل مبلغ يجب أن تعلنه الإدارة قبل التحويل.'),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (isWithdrawal)
           TextField(
             controller: payout,
@@ -114,7 +136,7 @@ class _WalletRequestsScreenState extends State<WalletRequestsScreen> {
           TextField(
             controller: reference,
             decoration: const InputDecoration(
-              labelText: 'رقم أو مرجع الدفع (إن وجد)',
+              labelText: 'رقم عملية تحويل كي كارد',
               border: OutlineInputBorder(),
             ),
           ),
