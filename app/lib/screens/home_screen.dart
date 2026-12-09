@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'rooms_screen.dart';
 import 'admin_dashboard.dart';
 import 'wallet_requests_screen.dart';
+import 'social_store_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -95,6 +96,15 @@ class _HomeScreenState extends State<HomeScreen> {
               MaterialPageRoute(builder: (_) => const AdminDashboard())),
           )),
         ],
+        const SizedBox(height: 12),
+        Card(child: ListTile(
+          leading: const Icon(Icons.card_giftcard),
+          title: const Text('الهدايا وعضوية VIP'),
+          subtitle: const Text('إرسال الهدايا والاشتراك في VIP'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const SocialStoreScreen())),
+        )),
         const SizedBox(height: 12),
         Card(child: ListTile(
           leading: const Icon(Icons.mic),
