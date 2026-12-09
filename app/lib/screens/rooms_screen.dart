@@ -32,6 +32,36 @@ class _RoomsScreenState extends State<RoomsScreen> {
     await next;
   }
 
+  Future<void> joinRoom(String roomId) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await Supabase.instance.client.rpc('join_room', params: {'p_room_id': roomId});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('انضممت إلى الغرفة')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر الانضمام: $e')),
+      );
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
+  Future<void> leaveRoom(String roomId) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await Supabase.instance.client.rpc('leave_room', params: {'p_room_id': roomId});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('غادرت الغرفة')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر مغادرة الغرفة: $e')),
+      );
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
   Future<void> createRoom() async {
     if (title.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -95,17 +125,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
               leading: const Icon(Icons.mic),
               title: Text(room['title'] as String? ?? 'غرفة'),
               subtitle: Text(room['description'] as String? ?? ''),
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: Text(room['title'] as String? ?? 'الغرفة'),
-                  content: const Text(
-                    'الغرف متاحة للاستعراض حالياً. الصوت المباشر يحتاج إلى ربط مزود صوت وخدمة إشارات.'),
-                  actions: [TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('حسناً'))],
-                ),
+              trailing: FilledButton(
+                onPressed: busy ? null : () => joinRoom(room['id'] as String),
+                child: const Text('انضمام'),
               ),
+              onLongPress: () => leaveRoom(room['id'] as String),
             ))),
           ]);
         },
