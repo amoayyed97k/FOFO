@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'rooms_screen.dart';
 import 'admin_dashboard.dart';
 import 'wallet_requests_screen.dart';
+import 'feed_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -64,13 +65,11 @@ class _HomeScreenState extends State<HomeScreen> {
     body: RefreshIndicator(
       onRefresh: load,
       child: ListView(padding: const EdgeInsets.all(18), children: [
-        if (loadError != null) Card(
-          child: ListTile(
-            leading: const Icon(Icons.error_outline, color: Colors.red),
-            title: Text(loadError!),
-            trailing: IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
-          ),
-        ),
+        if (loadError != null) Card(child: ListTile(
+          leading: const Icon(Icons.error_outline, color: Colors.red),
+          title: Text(loadError!),
+          trailing: IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
+        )),
         Card(child: ListTile(
           leading: const Icon(Icons.account_balance_wallet),
           title: const Text('محفظتي'),
@@ -83,6 +82,14 @@ class _HomeScreenState extends State<HomeScreen> {
           trailing: const Icon(Icons.chevron_left),
           onTap: () => Navigator.push(context,
             MaterialPageRoute(builder: (_) => const WalletRequestsScreen())),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.dynamic_feed),
+          title: const Text('المنشورات واللحظات'),
+          subtitle: const Text('شارك منشوراتك وتفاعل مع الأعضاء'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const FeedScreen())),
         )),
         if (role == 'admin' || role == 'super_admin') ...[
           const SizedBox(height: 12),
@@ -106,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
         )),
         const Padding(
           padding: EdgeInsets.all(12),
-          child: Text('ملاحظة: الصوت المباشر وتحويل الأموال تلقائياً غير مفعّلين. تتم مراجعة طلبات الشحن والسحب يدوياً.'),
+          child: Text('الصوت المباشر والدفع التلقائي قيد التطوير.'),
         ),
       ]),
     ),
