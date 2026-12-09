@@ -171,3 +171,32 @@ begin
 end $$;
 revoke all on function public.start_direct_conversation(uuid) from public,anon;
 grant execute on function public.start_direct_conversation(uuid) to authenticated;
+
+-- Admins can moderate accounts; only super admins can assign roles.
+create or replace function public.admin_set_user_ban(p_user_id uuid,p_banned boolean)
+returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not exists(select 1 from public.profiles where id=auth.uid() and role in ('admin','super_admin')) then
+   raise exception 'Admin only';
+ end if;
+ update public.profiles set is_banned=p_banned where id=p_user_id;
+ if not found then raise exception 'User not found'; end if;
+end $$;
+revoke all on function public.admin_set_user_ban(uuid,boolean) from public,anon;
+grant execute on function public.admin_set_user_ban(uuid,boolean) to authenticated;
+
+drop policy if exists "admins manage gifts" on public.gifts;
+create policy "admins manage gifts" on public.gifts for all to authenticated
+using(public.is_admin()) with check(public.is_admin());
+
+create or replace function public.reject_banned_user_messages()
+returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ if exists(select 1 from public.profiles where id=new.sender_id and is_banned=true) then
+   raise exception 'Account is suspended';
+ end if;
+ return new;
+end $$;
+drop trigger if exists reject_banned_dm_trigger on public.direct_messages;
+create trigger reject_banned_dm_trigger before insert on public.direct_messages
+for each row execute procedure public.reject_banned_user_messages();
