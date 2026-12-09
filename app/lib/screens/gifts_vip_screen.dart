@@ -8,13 +8,18 @@ class GiftsVipScreen extends StatefulWidget{
 class _GiftsVipScreenState extends State<GiftsVipScreen>{
  final db=Supabase.instance.client;
  late Future<List<Map<String,dynamic>>> gifts;
+ late Future<List<Map<String,dynamic>>> plans;
  final receiver=TextEditingController();
  bool busy=false;
  Future<List<Map<String,dynamic>>> load()async{
   final rows=await db.from('gifts').select('id,name,coin_price,image_url').eq('is_active',true).order('coin_price');
   return List<Map<String,dynamic>>.from(rows);
  }
- @override void initState(){super.initState();gifts=load();}
+ Future<List<Map<String,dynamic>>> loadPlans() async {
+  final rows=await db.from('vip_plans').select('id,tier,coin_price,duration_days').eq('is_active',true).order('coin_price');
+  return List<Map<String,dynamic>>.from(rows);
+ }
+ @override void initState(){super.initState();gifts=load();plans=loadPlans();}
  Future<void> send(Map<String,dynamic> gift)async{
   final id=receiver.text.trim();if(id.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أدخل معرف المستخدم المستلم')));return;}
   setState(()=>busy=true);
@@ -23,6 +28,14 @@ class _GiftsVipScreenState extends State<GiftsVipScreen>{
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم إرسال الهدية الافتراضية')));
   }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إرسال الهدية: $e')));}
   finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> buyVip(Map<String,dynamic> plan) async {
+  setState(()=>busy=true);
+  try {
+   await db.rpc('purchase_vip_plan',params:{'p_plan_id':plan['id']});
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم تفعيل عضوية VIP')));
+  } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر شراء VIP: $e'))); }
+  finally { if(mounted)setState(()=>busy=false); }
  }
  @override void dispose(){receiver.dispose();super.dispose();}
  @override Widget build(BuildContext context)=>Scaffold(
@@ -46,7 +59,18 @@ class _GiftsVipScreenState extends State<GiftsVipScreen>{
    }),
    const Divider(height:32),
    const Text('عضوية VIP',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-   const Text('سيتم تفعيل شراء VIP بالعملات بعد تحديد أسعار الباقات وقواعد الاستحقاق. لا توجد حالياً مدفوعات أو مزايا مالية فعلية.'),
-   const ListTile(leading:Icon(Icons.workspace_premium),title:Text('VIP 1 / VIP 2 / VIP 3'),subtitle:Text('نظام العضويات جاهز للتسجيل بعد إعداد الباقات')),
+   const Text('الشراء بالعملات الافتراضية فقط. الأسعار والمدة يحددها المدير من قاعدة البيانات.'),
+   FutureBuilder<List<Map<String,dynamic>>>(future:plans,builder:(context,s){
+    if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+    if(s.hasError)return Text('تعذر تحميل باقات VIP: ${s.error}');
+    final rows=s.data??[];
+    if(rows.isEmpty)return const Text('لا توجد باقات منشورة حالياً. على المدير إضافة الباقات من لوحة الإدارة.');
+    return Column(children:rows.map((p)=>Card(child:ListTile(
+     leading:const Icon(Icons.workspace_premium),
+     title:Text((p['tier'] as String).toUpperCase()),
+     subtitle:Text('${p['coin_price']} عملة • ${p['duration_days']} يوم'),
+     trailing:FilledButton(onPressed:busy?null:()=>buyVip(p),child:const Text('شراء'))
+    ))).toList());
+   }),
   ]));
 }
