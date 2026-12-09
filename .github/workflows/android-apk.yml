@@ -3,7 +3,7 @@ name: Build FOFO Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "feature/**"]
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-            sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
+            sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
           fi
       - name: Install dependencies
         working-directory: app
