@@ -22,19 +22,29 @@ class _AdminDashboardState extends State<AdminDashboard> {
     };
   }
 
-  Future<void> processTopup(String id, String action) async {
+  Future<void> process(String tableAction, String id, String action) async {
     try {
-      await Supabase.instance.client.rpc(
-        action == 'approve' ? 'approve_topup_request' : 'reject_topup_request',
-        params: {'p_request_id': id},
-      );
+      final db = Supabase.instance.client;
+      if (tableAction == 'topup') {
+        await db.rpc(
+          action == 'approve' ? 'approve_topup_request' : 'reject_topup_request',
+          params: {'p_request_id': id},
+        );
+      } else {
+        await db.rpc('process_withdrawal_request', params: {
+          'p_request_id': id,
+          'p_action': action,
+        });
+      }
       if (!mounted) return;
       setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(action == 'approve'
-            ? 'تمت الموافقة وإضافة العملات'
-            : 'تم رفض طلب الشحن')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(action == 'approve'
+            ? (tableAction == 'topup'
+                ? 'تمت الموافقة وإضافة العملات'
+                : 'تم تأكيد السحب وخصم العملات')
+            : 'تم رفض الطلب'),
+      ));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -63,63 +73,63 @@ class _AdminDashboardState extends State<AdminDashboard> {
         }
         return ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child: Image.network(
-            snapshot.data!,
-            height: 180,
-            width: double.infinity,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Text('تعذر تحميل صورة الوصل'),
-          ),
+          child: Image.network(snapshot.data!, height: 180,
+              width: double.infinity, fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Text('تعذر تحميل صورة الوصل')),
         );
       },
     );
   }
 
+  Widget actions(String type, String id) => Wrap(
+    spacing: 8,
+    children: [
+      FilledButton.icon(
+        onPressed: () => process(type, id, 'approve'),
+        icon: const Icon(Icons.check),
+        label: Text(type == 'topup' ? 'تأكيد الشحن' : 'تأكيد تنفيذ السحب'),
+      ),
+      OutlinedButton.icon(
+        onPressed: () => process(type, id, 'reject'),
+        icon: const Icon(Icons.close),
+        label: const Text('رفض'),
+      ),
+    ],
+  );
+
   Widget topupCard(Map<String, dynamic> item) {
     final id = item['id'] as String;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${item['amount_coins']} عملة',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-            Text('المستخدم: ${item['user_id']}'),
-            Text('رقم العملية: ${item['payment_reference'] ?? 'غير متوفر'}'),
-            const SizedBox(height: 10),
-            receiptPreview(item['receipt_path'] as String?),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: () => processTopup(id, 'approve'),
-                  icon: const Icon(Icons.check),
-                  label: const Text('تأكيد الشحن وإضافة العملات'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => processTopup(id, 'reject'),
-                  icon: const Icon(Icons.close),
-                  label: const Text('رفض'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+    return Card(child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${item['amount_coins']} عملة',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        Text('المستخدم: ${item['user_id']}'),
+        Text('رقم العملية: ${item['payment_reference'] ?? 'غير متوفر'}'),
+        const SizedBox(height: 10),
+        receiptPreview(item['receipt_path'] as String?),
+        const SizedBox(height: 10),
+        actions('topup', id),
+      ]),
+    ));
   }
 
-  Widget withdrawalCard(Map<String, dynamic> item) => Card(
-    child: ListTile(
-      title: Text('${item['amount_coins']} عملة'),
-      subtitle: Text('المستخدم: ${item['user_id']}\n'
-          '${item['payout_details'] ?? 'لا توجد تفاصيل'}'),
-      isThreeLine: true,
-      trailing: const Chip(label: Text('قيد المراجعة')),
-    ),
-  );
+  Widget withdrawalCard(Map<String, dynamic> item) {
+    final id = item['id'] as String;
+    return Card(child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${item['amount_coins']} عملة',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        Text('المستخدم: ${item['user_id']}'),
+        Text('بيانات الاستلام: ${item['payout_details'] ?? 'لا توجد تفاصيل'}'),
+        const SizedBox(height: 10),
+        const Text('لا تضغط تأكيد إلا بعد تنفيذ التحويل خارج التطبيق والتحقق منه.'),
+        const SizedBox(height: 8),
+        actions('withdrawal', id),
+      ]),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -138,23 +148,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
         }
         final data = snapshot.data!;
         return RefreshIndicator(
-          onRefresh: () async => setState(() {}),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text('طلبات الشحن المعلقة',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              if (data['topups']!.isEmpty) const Text('لا توجد طلبات شحن معلقة'),
-              ...data['topups']!.map(topupCard),
-              const SizedBox(height: 20),
-              const Text('طلبات السحب المعلقة',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              if (data['withdrawals']!.isEmpty) const Text('لا توجد طلبات سحب معلقة'),
-              ...data['withdrawals']!.map(withdrawalCard),
-              const SizedBox(height: 12),
-              const Text('تأكيد الشحن يضيف العملات عبر إجراء آمن في قاعدة البيانات ويسجل العملية في دفتر الحسابات. السحب ما زال للمراجعة اليدوية فقط ولا يحوّل الأموال تلقائياً.'),
-            ],
-          ),
+          onRefresh: () async { setState(() {}); },
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('طلبات الشحن المعلقة',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (data['topups']!.isEmpty) const Text('لا توجد طلبات شحن معلقة'),
+            ...data['topups']!.map(topupCard),
+            const SizedBox(height: 20),
+            const Text('طلبات السحب المعلقة',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (data['withdrawals']!.isEmpty) const Text('لا توجد طلبات سحب معلقة'),
+            ...data['withdrawals']!.map(withdrawalCard),
+            const SizedBox(height: 12),
+            const Text('الشحن لا يضيف العملات إلا بعد التحقق من الوصل. تأكيد السحب يخصم العملات بعد تنفيذ التحويل خارج التطبيق.'),
+          ]),
         );
       },
     ),
