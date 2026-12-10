@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+const _authRedirectUrl = 'com.fofo.app://login-callback';
+
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
 
@@ -39,10 +41,14 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final auth = Supabase.instance.client.auth;
       if (create) {
-        final response = await auth.signUp(email: address, password: secret);
+        final response = await auth.signUp(
+          email: address,
+          password: secret,
+          emailRedirectTo: _authRedirectUrl,
+        );
         if (response.session == null && mounted) {
           setState(() => notice =
-              'تم إرسال طلب إنشاء الحساب. افحص بريدك الإلكتروني واضغط رابط التأكيد، ثم ارجع لتسجيل الدخول.');
+              'تم إرسال طلب إنشاء الحساب. افحص بريدك واضغط رابط التأكيد للعودة إلى تطبيق FOFO.');
         }
       } else {
         await auth.signInWithPassword(email: address, password: secret);
@@ -60,6 +66,46 @@ class _AuthScreenState extends State<AuthScreen> {
       if (mounted) {
         setState(() {
           error = 'تعذر إكمال الاتصال بخدمة الحسابات.';
+          detail = e.toString();
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> resendConfirmation() async {
+    final address = email.text.trim();
+    if (address.isEmpty || !address.contains('@')) {
+      setState(() => error = 'أدخل البريد الإلكتروني أولاً.');
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+      detail = null;
+    });
+    try {
+      await Supabase.instance.client.auth.resend(
+        type: OtpType.signup,
+        email: address,
+        emailRedirectTo: _authRedirectUrl,
+      );
+      if (mounted) {
+        setState(() => notice =
+            'تم طلب إرسال رابط تأكيد جديد. افتح أحدث رسالة من FOFO.');
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e.message;
+          detail = 'رمز الخطأ: ${e.statusCode ?? 'غير متوفر'}';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = 'تعذر إعادة إرسال رابط التأكيد.';
           detail = e.toString();
         });
       }
@@ -136,6 +182,11 @@ class _AuthScreenState extends State<AuthScreen> {
                             ? 'إنشاء الحساب'
                             : 'دخول'),
                   ),
+                  if (!create)
+                    TextButton(
+                      onPressed: busy ? null : resendConfirmation,
+                      child: const Text('إعادة إرسال رابط التأكيد'),
+                    ),
                   TextButton(
                     onPressed: busy
                         ? null

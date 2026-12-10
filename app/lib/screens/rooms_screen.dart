@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'room_detail_screen.dart';
 
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key});
@@ -42,10 +43,18 @@ class _RoomsScreenState extends State<RoomsScreen> {
     setState(() => busy = true);
     try {
       final db = Supabase.instance.client;
-      await db.from('rooms').insert({
+      final created = await db.from('rooms').insert({
         'owner_id': db.auth.currentUser!.id,
         'title': title.text.trim(),
         'description': description.text.trim(),
+      }).select('id').single();
+      await db.from('room_members').insert({
+        'room_id': created['id'],
+        'user_id': db.auth.currentUser!.id,
+        'role': 'host',
+      });
+      await db.rpc('take_room_seat', params: {
+        'p_room_id': created['id'], 'p_seat_no': 1,
       });
       title.clear();
       description.clear();
@@ -95,17 +104,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
               leading: const Icon(Icons.mic),
               title: Text(room['title'] as String? ?? 'غرفة'),
               subtitle: Text(room['description'] as String? ?? ''),
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: Text(room['title'] as String? ?? 'الغرفة'),
-                  content: const Text(
-                    'الغرف متاحة للاستعراض حالياً. الصوت المباشر يحتاج إلى ربط مزود صوت وخدمة إشارات.'),
-                  actions: [TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('حسناً'))],
+              onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => RoomDetailScreen(
+                  roomId: room['id'] as String,
+                  roomTitle: room['title'] as String? ?? 'غرفة FOFO',
                 ),
-              ),
+              )),
             ))),
           ]);
         },

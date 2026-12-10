@@ -3,6 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'rooms_screen.dart';
 import 'admin_dashboard.dart';
 import 'wallet_requests_screen.dart';
+import 'feed_screen.dart';
+import 'direct_messages_screen.dart';
+import 'gifts_vip_screen.dart';
+import 'coin_store_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -64,17 +68,22 @@ class _HomeScreenState extends State<HomeScreen> {
     body: RefreshIndicator(
       onRefresh: load,
       child: ListView(padding: const EdgeInsets.all(18), children: [
-        if (loadError != null) Card(
-          child: ListTile(
-            leading: const Icon(Icons.error_outline, color: Colors.red),
-            title: Text(loadError!),
-            trailing: IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
-          ),
-        ),
+        if (loadError != null) Card(child: ListTile(
+          leading: const Icon(Icons.error_outline, color: Colors.red),
+          title: Text(loadError!),
+          trailing: IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
+        )),
         Card(child: ListTile(
           leading: const Icon(Icons.account_balance_wallet),
           title: const Text('محفظتي'),
           subtitle: Text(loading ? 'جارٍ التحميل...' : '$balance عملة'),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.add_shopping_cart),
+          title: const Text('شراء العملات'),
+          subtitle: const Text('شحن آمن عبر Google Play'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinStoreScreen())),
         )),
         Card(child: ListTile(
           leading: const Icon(Icons.swap_horiz),
@@ -83,6 +92,30 @@ class _HomeScreenState extends State<HomeScreen> {
           trailing: const Icon(Icons.chevron_left),
           onTap: () => Navigator.push(context,
             MaterialPageRoute(builder: (_) => const WalletRequestsScreen())),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.dynamic_feed),
+          title: const Text('المنشورات واللحظات'),
+          subtitle: const Text('شارك منشوراتك وتفاعل مع الأعضاء'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const FeedScreen())),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.chat_bubble_outline),
+          title: const Text('الرسائل الخاصة'),
+          subtitle: const Text('ابدأ محادثة مع أعضاء FOFO'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const DirectMessagesScreen())),
+        )),
+        Card(child: ListTile(
+          leading: const Icon(Icons.card_giftcard),
+          title: const Text('الهدايا وعضوية VIP'),
+          subtitle: const Text('الهدايا الافتراضية والعضويات'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const GiftsVipScreen())),
         )),
         if (role == 'admin' || role == 'super_admin') ...[
           const SizedBox(height: 12),
@@ -106,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
         )),
         const Padding(
           padding: EdgeInsets.all(12),
-          child: Text('ملاحظة: الصوت المباشر وتحويل الأموال تلقائياً غير مفعّلين. تتم مراجعة طلبات الشحن والسحب يدوياً.'),
+          child: Text('المتجر يستخدم التحقق من مشتريات Google Play على الخادم.'),
         ),
       ]),
     ),
