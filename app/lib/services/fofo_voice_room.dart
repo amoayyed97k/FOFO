@@ -15,6 +15,7 @@ class FofoVoiceRoom {
   final Map<String, MediaStream> _remoteStreams = {};
   final Map<String, List<RTCIceCandidate>> _pendingCandidates = {};
   final Set<String> _negotiating = {};
+  final Set<String> _droppingPeers = {};
   MediaStream? _localStream;
   RealtimeChannel? _channel;
   _IceConfig? _iceConfig;
@@ -279,13 +280,20 @@ class FofoVoiceRoom {
   }
 
   Future<void> _dropPeer(String id) async {
-    _peerFutures.remove(id);
-    final pc = _peers.remove(id);
-    if (pc != null) await pc.close();
-    final stream = _remoteStreams.remove(id);
-    await stream?.dispose();
-    _pendingCandidates.remove(id);
-    if (!_participants.isClosed) _participants.add(participantCount);
+    if (!_droppingPeers.add(id)) return;
+    try {
+      _peerFutures.remove(id);
+      final pc = _peers.remove(id);
+      final stream = _remoteStreams.remove(id);
+      _pendingCandidates.remove(id);
+      if (pc != null) await pc.close();
+      await stream?.dispose();
+      if (!_closed && !_participants.isClosed) {
+        _participants.add(participantCount);
+      }
+    } finally {
+      _droppingPeers.remove(id);
+    }
   }
 
   Future<void> leave() async {
