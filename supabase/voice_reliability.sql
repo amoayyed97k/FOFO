@@ -32,7 +32,7 @@ create policy "fofo voice signaling members" on realtime.messages
 for all to authenticated
 using (
   extension = 'broadcast'
-  and realtime.topic() ~ '^fofo-voice-[0-9a-fA-F-]{36}$'
+  and realtime.topic() ~ '^fofo-voice-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
   and exists (
     select 1 from public.room_members rm
     where rm.room_id = substring(realtime.topic() from 12)::uuid
@@ -41,7 +41,7 @@ using (
 )
 with check (
   extension = 'broadcast'
-  and realtime.topic() ~ '^fofo-voice-[0-9a-fA-F-]{36}$'
+  and realtime.topic() ~ '^fofo-voice-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
   and exists (
     select 1 from public.room_members rm
     where rm.room_id = substring(realtime.topic() from 12)::uuid
