@@ -11,6 +11,7 @@ class FofoVoiceRoom {
   final String roomId;
   final SupabaseClient _db;
   final Map<String, RTCPeerConnection> _peers = {};
+  final Map<String, Future<RTCPeerConnection>> _peerFutures = {};
   final Map<String, MediaStream> _remoteStreams = {};
   final Map<String, List<RTCIceCandidate>> _pendingCandidates = {};
   final Set<String> _negotiating = {};
@@ -122,7 +123,19 @@ class FofoVoiceRoom {
   Future<RTCPeerConnection> _peer(String peerId) async {
     final existing = _peers[peerId];
     if (existing != null) return existing;
+    final pending = _peerFutures[peerId];
+    if (pending != null) return pending;
+    final future = _createPeer(peerId);
+    _peerFutures[peerId] = future;
+    try {
+      return await future;
+    } catch (_) {
+      _peerFutures.remove(peerId);
+      rethrow;
+    }
+  }
 
+  Future<RTCPeerConnection> _createPeer(String peerId) async {
     final pc = await createPeerConnection({
       'iceServers': _iceConfig!.servers,
       'sdpSemantics': 'unified-plan',
@@ -266,6 +279,7 @@ class FofoVoiceRoom {
   }
 
   Future<void> _dropPeer(String id) async {
+    _peerFutures.remove(id);
     final pc = _peers.remove(id);
     if (pc != null) await pc.close();
     final stream = _remoteStreams.remove(id);
