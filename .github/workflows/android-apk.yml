@@ -72,20 +72,19 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          roots = [Path.home() / ".pub-cache/hosted/pub.dev"]
-          files = []
-          for root in roots:
-              files.extend(root.glob("flutter_webrtc-*/android/build.gradle"))
-              files.extend(root.glob("flutter_webrtc-*/android/build.gradle.kts"))
+          root = Path.home() / ".pub-cache/hosted/pub.dev"
+          files = list(root.glob("flutter_webrtc-*/android/build.gradle"))
+          files += list(root.glob("flutter_webrtc-*/android/build.gradle.kts"))
           if not files:
               raise SystemExit("flutter_webrtc Android Gradle file not found")
           for path in files:
-              text = path.read_text()
-              text, count1 = re.subn(r"compileSdkVersion\\s+\\d+", "compileSdkVersion 35", text)
-              text, count2 = re.subn(r"compileSdk\\s*=\\s*\\d+", "compileSdk = 35", text)
-              if count1 + count2 == 0:
-                  raise SystemExit(f"Could not update compileSdk in {path}")
-              path.write_text(text)
+              source = path.read_text()
+              updated, count = re.subn(r"compileSdkVersion\\s+\\d+", "compileSdkVersion 35", source)
+              if count == 0:
+                  updated, count = re.subn(r"compileSdk\\s*=\\s*\\d+", "compileSdk = 35", source)
+              if count == 0:
+                  raise SystemExit(f"No supported compileSdk declaration found in {path}")
+              path.write_text(updated)
               print(f"Updated {path} to compile SDK 35")
           PY
       - name: Analyze Dart code
