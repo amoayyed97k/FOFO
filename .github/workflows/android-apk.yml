@@ -32,6 +32,27 @@ jobs:
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
             sed -i '/<application/i\\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
           fi
+      - name: Configure Supabase email confirmation deep link
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          scheme = 'android:scheme="com.fofo.app"'
+          if scheme not in content:
+              intent_filter = """          <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="com.fofo.app" android:host="login-callback" />
+                      </intent-filter>
+              """
+              if "</activity>" not in content:
+                  raise SystemExit("MainActivity closing tag not found in AndroidManifest.xml")
+              content = content.replace("</activity>", intent_filter + "        </activity>", 1)
+              manifest.write_text(content)
+          PY
       - name: Install dependencies
         working-directory: app
         run: flutter pub get
