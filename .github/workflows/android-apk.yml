@@ -39,7 +39,7 @@ jobs:
           ):
               line = f'    <uses-permission android:name="{permission}" />'
               if line not in content:
-                  content = content.replace("    <application", line + "\\n    <application", 1)
+                  content = content.replace("    <application", line + "\n    <application", 1)
           manifest.write_text(content)
           PY
       - name: Configure Supabase email confirmation deep link
@@ -79,9 +79,9 @@ jobs:
               raise SystemExit("flutter_webrtc Android Gradle file not found")
           for path in files:
               source = path.read_text()
-              updated, count = re.subn(r"compileSdkVersion\\s+\\d+", "compileSdkVersion 35", source)
+              updated, count = re.subn(r"compileSdkVersion\s+\d+", "compileSdkVersion 35", source)
               if count == 0:
-                  updated, count = re.subn(r"compileSdk\\s*=\\s*\\d+", "compileSdk = 35", source)
+                  updated, count = re.subn(r"compileSdk\s*=\s*\d+", "compileSdk = 35", source)
               if count == 0:
                   raise SystemExit(f"No supported compileSdk declaration found in {path}")
               path.write_text(updated)
