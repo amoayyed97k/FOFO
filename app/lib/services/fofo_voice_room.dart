@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -14,6 +15,7 @@ class FofoVoiceRoom {
   final Map<String, Future<RTCPeerConnection>> _peerFutures = {};
   final Map<String, MediaStream> _remoteStreams = {};
   final Map<String, List<RTCIceCandidate>> _pendingCandidates = {};
+  final Set<String> _hasRemoteDescription = {};
   final Set<String> _negotiating = {};
   final Set<String> _droppingPeers = {};
   MediaStream? _localStream;
@@ -215,6 +217,7 @@ class FofoVoiceRoom {
         await pc.setRemoteDescription(
           RTCSessionDescription(payload['sdp'] as String, 'offer'),
         );
+        _hasRemoteDescription.add(from);
         await _flushCandidates(from, pc);
         final answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
@@ -224,6 +227,7 @@ class FofoVoiceRoom {
         await pc.setRemoteDescription(
           RTCSessionDescription(payload['sdp'] as String, 'answer'),
         );
+        _hasRemoteDescription.add(from);
         await _flushCandidates(from, pc);
         break;
       case 'candidate':
@@ -233,7 +237,7 @@ class FofoVoiceRoom {
           raw['sdpMid'] as String?,
           raw['sdpMLineIndex'] as int?,
         );
-        if (pc.remoteDescription == null) {
+        if (!_hasRemoteDescription.contains(from)) {
           (_pendingCandidates[from] ??= []).add(candidate);
         } else {
           await pc.addCandidate(candidate);
@@ -286,6 +290,7 @@ class FofoVoiceRoom {
       final pc = _peers.remove(id);
       final stream = _remoteStreams.remove(id);
       _pendingCandidates.remove(id);
+      _hasRemoteDescription.remove(id);
       if (pc != null) await pc.close();
       await stream?.dispose();
       if (!_closed && !_participants.isClosed) {
