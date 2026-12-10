@@ -67,14 +67,27 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         return RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
           const Text('مقاعد الغرفة',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
           const SizedBox(height:8),
-          const Text('الصوت المباشر يعمل باتصال WebRTC مباشر بين المشاركين. جودة الاتصال تعتمد على الشبكة، وللغرف الكبيرة يلزم خادم SFU وTURN.'),
+          const Text('الصوت المباشر يستخدم WebRTC. يتم التحقق من عضوية الغرفة، وتُحمّل بيانات TURN المؤقتة بأمان عند إعداد الخادم.'),
           const SizedBox(height:12),
           Card(child:Padding(padding:const EdgeInsets.all(12),child:Wrap(spacing:8,runSpacing:8,children:[
             if(!voiceJoined) FilledButton.icon(onPressed:busy?null:joinVoice,icon:const Icon(Icons.mic),label:const Text('دخول الصوت')),
             if(voiceJoined) OutlinedButton.icon(onPressed:toggleMute,icon:Icon(voiceMuted?Icons.mic_off:Icons.mic),label:Text(voiceMuted?'تشغيل المايك':'كتم المايك')),
             if(voiceJoined) FilledButton.tonalIcon(onPressed:leaveVoice,icon:const Icon(Icons.call_end),label:const Text('مغادرة الصوت')),
-            if(voiceJoined) const Chip(avatar:Icon(Icons.graphic_eq),label:Text('متصل صوتياً')),
+            if(voiceJoined) const Chip(avatar:Icon(Icons.graphic_eq),label:Text('الصوت مفعّل')),
           ]))),
+          if(voice != null) ValueListenableBuilder<String>(
+            valueListenable: voice!.connectionStatus,
+            builder: (context, status, _) => Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Card(child: ListTile(
+                leading: Icon(voice!.turnAvailable ? Icons.shield : Icons.info_outline),
+                title: Text(status),
+                subtitle: Text(voice!.turnAvailable
+                    ? 'خوادم عبور الشبكات جاهزة'
+                    : 'الاتصال قد لا يعمل على بعض شبكات الهاتف قبل إعداد TURN'),
+              )),
+            ),
+          ),
           const SizedBox(height:16),
           GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
             gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:3,childAspectRatio:1.15),
