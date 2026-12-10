@@ -39,8 +39,29 @@ jobs:
           ):
               line = f'    <uses-permission android:name="{permission}" />'
               if line not in content:
-                  content = content.replace("    <application", line + "\n    <application", 1)
+                  content = content.replace("    <application", line + "\\n    <application", 1)
           manifest.write_text(content)
+          PY
+      - name: Configure Supabase email confirmation deep link
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          scheme = 'android:scheme="com.fofo.app"'
+          if scheme not in content:
+              intent_filter = """          <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="com.fofo.app" android:host="login-callback" />
+                      </intent-filter>
+              """
+              if "</activity>" not in content:
+                  raise SystemExit("MainActivity closing tag not found in AndroidManifest.xml")
+              content = content.replace("</activity>", intent_filter + "        </activity>", 1)
+              manifest.write_text(content)
           PY
       - name: Install dependencies
         working-directory: app
@@ -60,8 +81,8 @@ jobs:
               raise SystemExit("flutter_webrtc Android Gradle file not found")
           for path in files:
               text = path.read_text()
-              text, count1 = re.subn(r"compileSdkVersion\s+\d+", "compileSdkVersion 35", text)
-              text, count2 = re.subn(r"compileSdk\s*=\s*\d+", "compileSdk = 35", text)
+              text, count1 = re.subn(r"compileSdkVersion\\s+\\d+", "compileSdkVersion 35", text)
+              text, count2 = re.subn(r"compileSdk\\s*=\\s*\\d+", "compileSdk = 35", text)
               if count1 + count2 == 0:
                   raise SystemExit(f"Could not update compileSdk in {path}")
               path.write_text(text)
